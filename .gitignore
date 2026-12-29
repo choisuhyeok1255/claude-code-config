@@ -1,0 +1,24 @@
+# ~/.claude 에서 GitHub에 올릴 것만 골라 추적한다 (화이트리스트 방식)
+# 1) 기본: 최상위의 모든 파일·폴더·숨김파일을 무시
+/*
+/.*
+
+# 2) 예외: 아래 설정만 추적
+!/commands/
+!/rules/
+!/hooks/
+!/CLAUDE.md
+!/settings.json
+!/.mcp.json
+!/.gitignore
+!/README.md
+
+# 3) skills는 직접 만든 것만 추적 (앱이 설치·동기화하는 스킬은 제외)
+!/skills/
+/skills/*
+!/skills/feature-planner/
+
+# 4) macOS 시스템 파일은 어느 폴더든 무시 (화이트리스트로 포함된 폴더 안에서도)
+**/.DS_Store
+
+# 주의: settings.json에 토큰·비밀번호를 직접 쓰지 않는다. 공개 저장소다.
