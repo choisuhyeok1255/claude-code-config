@@ -180,15 +180,27 @@
         "hooks": [
           {
             "type": "command",
-            "if": "Bash(git commit *)",
+            "if": "Bash(git *)",
             "command": "~/.claude/hooks/adr-check.sh",
             "timeout": 30
           },
           {
             "type": "command",
-            "if": "Bash(git commit *)",
+            "if": "Bash(git *)",
             "command": "~/.claude/hooks/fsd-check.sh",
             "timeout": 120
+          },
+          {
+            "type": "command",
+            "if": "Bash(git *)",
+            "command": "~/.claude/hooks/secret-check.sh",
+            "timeout": 60
+          },
+          {
+            "type": "command",
+            "if": "Bash(git *)",
+            "command": "~/.claude/hooks/console-log-check.sh",
+            "timeout": 30
           }
         ]
       },
