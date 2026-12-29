@@ -16,8 +16,9 @@
 #
 # 등록: ~/.claude/settings.json 의 PreToolUse에 한 번만 등록한다(프로젝트별 등록 불필요).
 #     { "matcher": "Bash", "hooks": [
-#         { "type": "command", "if": "Bash(git commit *)", "command": "~/.claude/hooks/fsd-check.sh" } ] }
-#   "if"는 공식 문서상 "최선 노력" 필터라 다른 명령에서도 돌 수 있으므로, 아래에서 git commit인지 다시 확인한다.
+#         { "type": "command", "if": "Bash(git *)", "command": "~/.claude/hooks/fsd-check.sh" } ] }
+#   "if"를 `Bash(git commit *)`로 좁히면 `git -C <경로> commit`에서 훅이 아예 돌지 않는다(2026-12-29 실측).
+#   그래서 git 명령 전체에서 돌게 하고, 아래에서 git commit인지 다시 확인한다.
 #
 # 프로젝트별 설정은 필요 없다. 이 스크립트가 스스로 두 가지를 감지한다:
 #   (1) FSD 프로젝트인가 — src/ 아래 entities·features·widgets·shared 중 2개 이상 있으면 FSD로 본다.
@@ -32,15 +33,32 @@
 input=$(cat)
 
 command=$(printf '%s' "$input" | jq -r '.tool_input.command // empty' 2>/dev/null)
-# git commit이 들어 있는 명령만 점검한다(git -c 옵션이 끼어 있는 경우 포함).
-if ! printf '%s' "$command" | grep -Eq '(^|[^[:alnum:]_-])git([[:space:]]+-[cC][[:space:]]+[^[:space:]]+)*[[:space:]]+commit([[:space:]]|$)'; then
-  exit 0
-fi
 
-# 커밋이 실행될 폴더: 훅 입력의 cwd(worktree에서 작업 중이면 그 worktree) → 없으면 프로젝트 폴더.
+# git commit인지 판별하고, 커밋을 실행하는 바로 그 git의 옵션(-c 값, -C 경로, --옵션)만 꺼낸다.
+# 같은 명령 안의 다른 명령(앞의 git add, grep -C 등)이나 -c 값 속 "commit" 글자는 보지 않는다.
+# 옵션 값은 따옴표("…", '…')로 감싸 공백을 담을 수 있다.
+q_val='("[^"]*"|'"'"'[^'"'"']*'"'"'|[^[:space:]]+)'
+commit_re='(^|[^[:alnum:]_-])git(([[:space:]]+(-[cC][[:space:]]+'"$q_val"'|--[^[:space:]]+))*)[[:space:]]+commit([[:space:]]|$)'
+[[ "$command" =~ $commit_re ]] || exit 0
+git_opts="${BASH_REMATCH[2]}"
+
+# 기준 폴더: 훅 입력의 cwd(worktree에서 작업 중이면 그 worktree) → 없으면 프로젝트 폴더. -C가 있으면 아래에서 그 경로로 옮긴다.
 work_dir=$(printf '%s' "$input" | jq -r '.cwd // empty' 2>/dev/null)
 work_dir="${work_dir:-${CLAUDE_PROJECT_DIR:-$PWD}}"
 cd "$work_dir" 2>/dev/null || exit 0
+
+# `git -C <경로> commit`이면 그 경로가 커밋 대상 저장소다. -C가 여러 번이면 git처럼 앞 경로에 이어 붙인다.
+opt_re='^[[:space:]]+(-([cC])[[:space:]]+'"$q_val"'|--[^[:space:]]+)'
+while [[ "$git_opts" =~ $opt_re ]]; do
+  flag="${BASH_REMATCH[2]}"
+  c_path="${BASH_REMATCH[3]}"
+  git_opts="${git_opts:${#BASH_REMATCH[0]}}"
+  [ "$flag" = "C" ] || continue
+  c_path="${c_path#[\"\']}"; c_path="${c_path%[\"\']}"
+  [[ "$c_path" == "~"* ]] && c_path="$HOME${c_path#\~}"
+  cd "$c_path" 2>/dev/null || exit 0
+done
+
 repo_root=$(git rev-parse --show-toplevel 2>/dev/null) || exit 0
 cd "$repo_root" || exit 0
 
