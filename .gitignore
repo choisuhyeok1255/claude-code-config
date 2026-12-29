@@ -12,6 +12,7 @@
 !/.mcp.json
 !/.gitignore
 !/README.md
+!/docs/
 
 # 3) skills는 직접 만든 것만 추적 (앱이 설치·동기화하는 스킬은 제외)
 !/skills/
